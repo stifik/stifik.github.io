@@ -29,10 +29,16 @@ h1,h2,.num{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-heigh
 section+section{margin-top:26px}
 #players{display:grid;gap:8px}
 .pl{display:flex;gap:10px}
-.pl button{flex:none;width:48px;height:48px;border-radius:50%;background:none;padding:3px}
 .ball{display:block;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff9 0 9%,#fff0 24%),var(--c);box-shadow:inset -4px -5px 0 #0003,0 0 0 2px #fff3}
 .pl input{flex:1;font-size:17px;height:48px;padding:0 14px;background:var(--panel);border:2px solid transparent;border-radius:12px}
 .pl input::placeholder{color:var(--soft);opacity:1}
+.pal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:14px;padding:8px 6px;margin:2px 0 8px}
+.pal button{background:none;padding:4px 0;font-size:13px;line-height:1.3;display:grid;justify-items:center;gap:4px}
+.pal .ball{width:38px;height:38px}
+.pal [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}
+.pal :disabled{opacity:.35;cursor:default}
+.dot{flex:none;display:grid;justify-items:center;gap:2px;width:58px;padding:2px 0!important;background:none!important;font-size:13px;line-height:1.2;color:var(--soft)}
+.dot .ball{width:38px;height:38px}
 .hint{color:var(--soft);font-size:15px;margin:8px 0 0}
 .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
 .chips button[aria-pressed=true]{background:var(--go);color:#2b1230;font-weight:800}
@@ -120,8 +126,8 @@ dialog h2{font-size:30px;margin-bottom:12px}
   <div>
     <section>
       <h2>Spillere</h2>
+      <p class="hint" style="margin:0 0 10px">Trykk på ei kule og velg fargen spilleren har på brettet. Turen går nedover lista, med klokka rundt bordet.</p>
       <div id="players"></div>
-      <p class="hint">Trykk på kula for å bytte farge. Turen går med klokka rundt bordet.</p>
     </section>
     <section>
       <h2>Tid</h2>
@@ -2453,7 +2459,7 @@ var qrcode = function() {
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const PAL=[['Rød','#e5352f','#fff'],['Gul','#ffc62b','#2b1230'],['Grønn','#168a4a','#fff'],['Blå','#2566e8','#fff'],['Hvit','#f8f3e8','#2b1230'],['Svart','#08060a','#fff'],['Oransje','#ff8420','#2b1230'],['Lilla','#9a4be0','#fff']];
+const PAL=[['Rød','#e5352f','#fff'],['Gul','#ffc62b','#2b1230'],['Grønn','#168a4a','#fff'],['Blå','#2566e8','#fff'],['Hvit','#f8f3e8','#2b1230'],['Svart','#08060a','#fff'],['Oransje','#ff8420','#2b1230'],['Lilla','#9a4be0','#fff'],['Rosa','#ff7eb6','#2b1230'],['Turkis','#22c3c9','#2b1230']];
 // Spissene på brettet, med klokka fra nederst: 0 ned, 1 nede v., 2 oppe v., 3 opp, 4 oppe h., 5 nede h.
 const SEATS={2:[0,3],3:[0,2,4],4:[1,2,4,5],5:[0,1,2,4,5],6:[0,1,2,3,4,5]};
 // [x,y,b,h,rotasjon] i brøkdeler av skjermen, samme rekkefølge som SEATS
@@ -2495,10 +2501,15 @@ function drawBoard(){
 }
 const seg=(k,opts)=>opts.map(([v,t])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${S[k]===v}">${t}</button>`).join('');
 const step=(k,t,v)=>`<div class="row"><span>${t}</span><span class="step"><button data-s="${k}" data-d="-1" aria-label="${t}, mindre">−</button><output>${v}</output><button data-s="${k}" data-d="1" aria-label="${t}, mer">+</button></span></div>`;
+let pick=null; // plassen som har fargevelgeren åpen
+const dot=s=>`<button class="dot" data-c="${s}" aria-expanded="${pick===s}" aria-label="Velg farge, nå ${colorOf(s)[0].toLowerCase()}"><span class="ball" style="${css(s)}"></span>Farge</button>`;
+// taken: plasser som andre har valgt, og som man ikke kan ta fargen fra
+const palette=(s,taken=[])=>pick!==s?'':`<div class="pal" role="group" aria-label="Farger">`+PAL.map((p,c)=>`<button data-col="${s},${c}" aria-pressed="${S.colors[s]===c}" ${taken.some(x=>x!==s&&S.colors[x]===c)?'disabled':''}><span class="ball" style="--c:${p[1]}"></span>${p[0]}</button>`).join('')+'</div>';
+function setColor(s,c){const other=S.colors.indexOf(c);if(other>=0)S.colors[other]=S.colors[s];S.colors[s]=c}
 function drawSetup(){
   drawBoard();
   $('count').innerHTML=seg('n',[2,3,4,5,6].map(n=>[n,n]));
-  $('players').innerHTML=SEATS[S.n].map((s,i)=>`<div class="pl"><button data-c="${s}" aria-label="Bytt farge for spiller ${i+1}, nå ${colorOf(s)[0].toLowerCase()}"><span class="ball" style="${css(s)}"></span></button><input id="name${s}" data-name="${s}" maxlength="16" autocomplete="off" placeholder="${colorOf(s)[0]}" value="${esc(S.names[s])}" aria-label="Navn på spiller ${i+1}"></div>`).join('');
+  $('players').innerHTML=SEATS[S.n].map((s,i)=>`<div class="pl">${dot(s)}<input id="name${s}" data-name="${s}" maxlength="16" autocomplete="off" placeholder="${colorOf(s)[0]}" value="${esc(S.names[s])}" aria-label="Navn på spiller ${i+1}"></div>${palette(s)}`).join('');
   drawTime();
 }
 function drawTime(){
@@ -2518,11 +2529,8 @@ $('setup').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.k){const v=d.v==='true'?true:d.v==='false'?false:d.k==='n'?+d.v:d.v;S[d.k]=v;d.k==='n'?drawSetup():drawTime();
     document.querySelector(`[data-k="${d.k}"][data-v="${d.v}"]`)?.focus({preventScroll:true})}
-  else if(d.c){ // neste farge; tar den fra en ubrukt plass om nødvendig
-    const s=+d.c,active=SEATS[S.n].filter(x=>x!==s).map(x=>S.colors[x]);let c=S.colors[s];
-    do c=(c+1)%PAL.length;while(active.includes(c));
-    const other=S.colors.indexOf(c);if(other>=0)S.colors[other]=S.colors[s];
-    S.colors[s]=c;drawSetup();document.querySelector(`[data-c="${s}"]`).focus({preventScroll:true})}
+  else if(d.c){const s=+d.c;pick=pick===s?null:s;drawSetup();document.querySelector(`#players [data-c="${s}"]`).focus({preventScroll:true})}
+  else if(d.col){const [s,c]=d.col.split(',').map(Number);setColor(s,c);pick=null;drawSetup();document.querySelector(`#players [data-c="${s}"]`).focus({preventScroll:true})}
   else if(d.s){const st={min:1,inc:1,sec:5}[d.s],[lo,hi]={min:[1,90],inc:[0,60],sec:[5,300]}[d.s];
     S[d.s]=Math.min(hi,Math.max(lo,S[d.s]+st*d.d));drawTime();document.querySelector(`[data-s="${d.s}"][data-d="${d.d}"]`).focus({preventScroll:true})}
   else if(d.p){const [a,i]=d.p.split(',').map(Number);if(S.mode==='bank'){S.min=a;S.inc=i}else S.sec=a;drawTime();document.querySelector(`[data-p="${d.p}"]`).focus({preventScroll:true})}
@@ -2535,6 +2543,7 @@ $('setup').addEventListener('input',e=>{const s=e.target.dataset.name;if(s!=null
 /* ---------- spillet ---------- */
 const startMs=()=>S.mode==='bank'?S.min*60000:S.sec*1000;
 function newGame(){
+  pick=null;
   G={seats:SEATS[S.n].slice(),p:SEATS[S.n].map(()=>({ms:startMs(),used:0,moves:0,missed:0,st:'in'})),cur:-1,run:false,goal:[],out:[],idle:0,ended:false};
   hist=[];audio();awake();showGame();save();
 }
@@ -2766,6 +2775,7 @@ function startHost(code,claims){
     c.on('close',()=>{if(cid&&net.conns[cid]===c){delete net.conns[cid];lost()}});
   });
 }
+const othersOf=cid=>SEATS[S.n].filter(s=>net.claims[s]&&net.claims[s]!==cid);
 const seatOk=s=>SEATS[S.n].includes(s);
 function fromGuest(cid,m){
   if(m.t==='claim'&&!G&&seatOk(m.s)){
@@ -2774,6 +2784,7 @@ function fromGuest(cid,m){
     else if(!who||(who!=='host'&&!online(who)))net.claims[m.s]=cid;
     changed();
   }
+  else if(m.t==='color'&&!G&&seatOk(m.s)&&net.claims[m.s]===cid&&Number.isInteger(m.c)&&PAL[m.c]&&!othersOf(cid).some(x=>S.colors[x]===m.c)){setColor(m.s,m.c);changed()}
   else if(m.t==='name'&&seatOk(m.s)&&net.claims[m.s]===cid&&typeof m.v==='string'){S.names[m.s]=m.v.slice(0,16);changed()}
   else if(!G);
   else if(m.t==='tap'||m.t==='goal'){if(Number.isInteger(m.i)&&net.claims[G.seats[m.i]]===cid&&!G.ended)m.t==='tap'?doTap(m.i):doGoal(m.i)}
@@ -2859,7 +2870,7 @@ function fromHost(m){
 
 /* spillrom */
 function openLobby(){
-  audio();awake();
+  audio();awake();pick=null;
   if(net.role!=='host')startHost();
   for(const s in net.claims)if(!seatOk(+s))delete net.claims[s];
   $('setup').hidden=true;$('game').hidden=true;$('lobby').hidden=false;
@@ -2874,29 +2885,32 @@ function qrSvg(t){
 function drawLobby(){
   const L=$('lobby');if(L.hidden||!net.role||G)return;
   const host=net.role==='host',ae=document.activeElement;
-  const sig=JSON.stringify([net.role,net.ok,net.why,net.code,S.n,S.colors,net.claims,Object.keys(net.conns),SEATS[S.n].map(s=>net.claims[s]===net.me?0:S.names[s])]);
+  const sig=JSON.stringify([pick,net.role,net.ok,net.why,net.code,S.n,S.colors,net.claims,Object.keys(net.conns),SEATS[S.n].map(s=>net.claims[s]===net.me?0:S.names[s])]);
   if(sig===drawLobby.sig)return;drawLobby.sig=sig;
   const keep=ae&&ae.dataset?.nm!=null?[ae.dataset.nm,ae.value,ae.selectionStart]:null;
   if(!host&&!net.seen||(!host&&!net.ok&&!Object.keys(net.conns).length)){
     L.innerHTML=`<h1>${net.why==='peer-unavailable'?'Finner ikke spillet':'Kobler til …'}</h1><p class="hint">${net.why==='peer-unavailable'?`Sjekk at koden er ${net.code}, og at telefonen som startet spillet, har siden åpen. Jeg prøver igjen av meg selv.`:net.why?'Får ikke kontakt. Sjekk nettet. Jeg prøver igjen av meg selv.':'Kode '+net.code}</p><button class="plain" data-l="leave">Avbryt</button>`;return}
   const rows=SEATS[S.n].map(s=>{
     const who=net.claims[s],me=who===net.me,on=online(who);
-    return `<div class="seat"><span class="ball" style="${css(s)}"></span>`+(me?`<input id="nm${s}" data-nm="${s}" maxlength="16" autocomplete="off" placeholder="Navnet ditt" aria-label="Navn på ${colorOf(s)[0].toLowerCase()}" value="${esc(S.names[s])}"><button data-seat="${s}">Slipp</button>`
-      :`<div class="n">${esc(nameOf(s))}<small>${who?on?'Klar':'Frakoblet':host?'Ledig, styres herfra hvis ingen tar den':'Ledig'}</small></div>${!who||!on||host&&who!=='host'?`<button class="free" data-seat="${s}">${who&&on?'Fjern':'Velg'}</button>`:''}`)+'</div>'}).join('');
+    return `<div class="seat">${me||host?dot(s):`<span class="ball" style="${css(s)};margin:0 10px"></span>`}`+(me?`<input id="nm${s}" data-nm="${s}" maxlength="16" autocomplete="off" placeholder="Navnet ditt" aria-label="Navn på ${colorOf(s)[0].toLowerCase()}" value="${esc(S.names[s])}"><button data-seat="${s}">Slipp</button>`
+      :`<div class="n">${esc(nameOf(s))}<small>${who?on?'Klar':'Frakoblet':host?'Ledig, styres herfra hvis ingen tar den':'Ledig'}</small></div>${!who||!on||host&&who!=='host'?`<button class="free" data-seat="${s}">${who&&on?'Fjern':'Ta plassen'}</button>`:''}`)+'</div>'+(me||host?palette(s,host?[]:othersOf(net.me)):'')}).join('');
   const taken=SEATS[S.n].filter(s=>net.claims[s]).length;
   L.innerHTML=host?`<h1>La de andre bli med</h1><div id="qr">${qrSvg(link())}<div><span class="hint">Skann, eller skriv koden</span><div class="num">${net.code}</div><button data-l="copy" style="padding:0 14px;margin-top:8px">Kopier lenke</button></div></div>
     <p class="hint">${net.ok?'':'Kobler til … '}Denne telefonen styrer klokka. Hold siden åpen så lenge dere spiller.</p>
-    <h2>Velg farge</h2>${rows}<button class="big" data-l="go">Start med ${S.n} spillere</button><p class="hint">${taken} av ${S.n} plasser er tatt.</p><button class="plain" data-l="edit">Endre oppsett</button><button class="plain" data-l="leave">Avslutt spillrommet</button>`
-    :`<h1>Velg farge</h1><p class="hint">${S.mode==='bank'?S.min+' min per spiller'+(S.inc?' + '+S.inc+' s per trekk':''):S.sec+' s per trekk'}. Velg den som tilsvarer plassen din på brettet.</p>${rows}<p class="hint">${SEATS[S.n].some(s=>net.claims[s]===net.me)?'Du er klar. Spillet begynner når telefonen som startet det, trykker start.':'Du ser klokka selv om du ikke velger en plass.'}</p><button class="plain" data-l="leave">Forlat spillet</button>`;
+    <h2>Velg plass og farge</h2><p class="hint" style="margin-bottom:8px">Turen går nedover lista, med klokka rundt bordet. Trykk på ei kule for å velge farge.</p>${rows}<button class="big" data-l="go">Start med ${S.n} spillere</button><p class="hint">${taken} av ${S.n} plasser er tatt.</p><button class="plain" data-l="edit">Endre oppsett</button><button class="plain" data-l="leave">Avslutt spillrommet</button>`
+    :`<h1>Velg plass og farge</h1><p class="hint">${S.mode==='bank'?S.min+' min per spiller'+(S.inc?' + '+S.inc+' s per trekk':''):S.sec+' s per trekk'}. Turen går nedover lista, med klokka rundt bordet. Ta plassen din, og velg fargen du har på brettet.</p>${rows}<p class="hint">${SEATS[S.n].some(s=>net.claims[s]===net.me)?'Du er klar. Spillet begynner når telefonen som startet det, trykker start.':'Du ser klokka selv om du ikke velger en plass.'}</p><button class="plain" data-l="leave">Forlat spillet</button>`;
   if(keep){const f=$('nm'+keep[0]);if(f){f.value=keep[1];f.focus({preventScroll:true});f.setSelectionRange(keep[2],keep[2])}}
 }
 $('lobby').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const {seat,l}=b.dataset;audio();awake();
-  if(seat!=null){const s=+seat;
+  if(b.dataset.c){const s=+b.dataset.c;pick=pick===s?null:s;drawLobby()}
+  else if(b.dataset.col){const [s,c]=b.dataset.col.split(',').map(Number);pick=null;
+    if(net.role==='guest'){ask({t:'color',s,c});drawLobby()}else{setColor(s,c);changed();drawLobby()}}
+  else if(seat!=null){const s=+seat;pick=net.claims[s]?null:s; // fargevelgeren åpner seg når man tar en plass
     if(net.role==='guest')ask({t:'claim',s});
     else{if(net.claims[s])delete net.claims[s];else net.claims[s]='host';changed()}}
   else if(l==='go')newGame();
-  else if(l==='edit'){$('lobby').hidden=true;$('setup').hidden=false;drawSetup()}
+  else if(l==='edit'){pick=null;$('lobby').hidden=true;$('setup').hidden=false;drawSetup()}
   else if(l==='copy')navigator.clipboard?.writeText(link()).then(()=>b.textContent='Kopiert',()=>b.textContent=link());
   else if(l==='leave'){if(net.role==='guest'){location.hash='';location.reload()}else{leaveNet();save();$('lobby').hidden=true;$('setup').hidden=false;drawSetup()}}
 });
